@@ -11,14 +11,14 @@ The existing URLs stay in place. No rebrand or new domain is required.
 - Attention Deficit already imports published Substack episodes via its existing validated workflow. Do not introduce a second episode registry or a competing importer there.
 
 ## Automatic maintenance
-Both static sites run Public website checks daily and after repository changes. It has read-only repository permission: it validates public content, prepares proposed changes in a temporary checkout, and uploads a patch plus a link report. It cannot commit or deploy. Failed feeds preserve the last good content instead of publishing empty sections. Automatic write/deploy was blocked by approval review and has not been activated.
+Both static sites run Public website checks daily and after repository changes. On the podcast site, a read-only job validates public content and prepares the update; a second job puts it on the `automation/content-refresh` branch and opens or updates one pull request. It never merges, never overwrites a person’s edits to an open pull request, and does not reopen an unchanged update that was closed. This needs "Allow GitHub Actions to create and approve pull requests" in the repository’s Actions settings. The personal site still uploads a patch only. Failed feeds preserve the last good content instead of publishing empty sections. Automatic merging and deployment are not enabled.
 
 The link-audit step follows every external link exposed in the checked HTML, plus the three live home/link pages. Its report distinguishes reachable, broken (404/410) and unverified (login, rate limit, timeout, server restriction) destinations. A blocked site is never counted as verified. Download the public-website-review artifact or read the Actions job summary. Existing historical-link failures do not bypass content validation or erase the archive.
 
 ## Publishing checklist
 1. Approve and publish the episode or article on its established publishing platform.
-2. Let the daily refresh import its actual title, date and public link. Use Run workflow when an immediate check is needed. Review and apply its proposed-update.patch through the normal authorized repository update.
-3. For a new video without a linked feed item, verify its YouTube title and duration before adding it to the video gallery.
+2. Let the daily refresh import its actual title, date and public link. Use Run workflow when an immediate check is needed. Review and merge the pull request it opens. Add posts on redhat.com by hand; that site has no readable feed of Alexa’s posts.
+3. A video is added automatically only when its title matches a podcast release, which supplies the duration. For any other video, verify its YouTube title and duration before adding it to the video gallery.
 4. Confirm the normal hosting deployment succeeded and spot-check the live page. These checks do not deploy.
 5. Names, employer, show branding, credentials and roles change only from verified evidence or Alexa's instruction. Update the central registry when those actually change.
 

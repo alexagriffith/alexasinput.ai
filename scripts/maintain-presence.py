@@ -20,6 +20,11 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY_URL = "https://raw.githubusercontent.com/alexagriffith/alexagriffith.githhub.io/master/data/presence.json"
+# The show's own feed answers GitHub's runners; Substack returns 403 to them.
+ATTENTION_FEED = "https://www.attentiondeficit.ai/feed.xml"
+# YouTube's "UULF" playlist is the channel's full-length uploads, without Shorts.
+VIDEO_FEED = "https://www.youtube.com/feeds/videos.xml?playlist_id=UULFAm6kk_XwfdtLbYs2HzvFNw"
+ITUNES = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
 
 class Text(HTMLParser):
     def __init__(self):
@@ -75,11 +80,87 @@ def feed(url, expected):
             raise ValueError("Published feed item has no title")
         entries.append({
             "title": title, "url": link, "date": published.date().isoformat(),
-            "description": plain(item.findtext("description"))[:320]
+            "description": plain(item.findtext("description"))[:320],
+            "duration": item.findtext(ITUNES + "duration") or ""
         })
     if not entries:
         raise ValueError("Feed has no published entries")
     return sorted(entries, key=lambda item: item["date"], reverse=True)
+
+def videos(url):
+    """Return full-length uploads, newest first."""
+    atom, yt = "{http://www.w3.org/2005/Atom}", "{http://www.youtube.com/xml/schemas/2015}"
+    found = [{"id": e.findtext(yt + "videoId"), "title": plain(e.findtext(atom + "title"))}
+             for e in ET.fromstring(fetch(url)).findall(atom + "entry")]
+    if not found or not all(v["id"] and v["title"] for v in found):
+        raise ValueError("Could not read the full-length video feed")
+    return found
+
+def brief(text):
+    """Use the publisher's opening sentences as a short card description."""
+    text = re.sub(r"^Watch (?:Episode \d+ )?on YouTube\s*", "", text)
+    result = ""
+    for sentence in re.split(r"(?<=[.?!])\s+", text):
+        if result and len(result) + len(sentence) > 200:
+            break
+        result = (result + " " + sentence).strip()
+        if len(result) >= 60:
+            break
+    return result if len(result) <= 240 else result[:237].rsplit(" ", 1)[0] + "…"
+
+def clean_title(title):
+    return re.sub(r"\s*//\s*Alexa.s Input.*$", "", title).strip()
+
+def title_key(title):
+    return re.sub(r"[^a-z0-9]+", "", clean_title(title).lower())
+
+def merge_episodes(current, uploads, releases):
+    """Add uploads newer than the gallery; report any without a verified duration."""
+    known = {ep["id"] for ep in current}
+    audio = {title_key(r["title"]): r for r in releases}
+    added, manual = [], []
+    for video in uploads:
+        if video["id"] in known:
+            break
+        title, release = clean_title(video["title"]), audio.get(title_key(video["title"]))
+        duration = re.fullmatch(r"(?:(\d+):)?(\d{1,2}):(\d{2})", release["duration"]) if release else None
+        if not duration:
+            manual.append(title)
+            continue
+        hours, minutes, seconds = int(duration[1] or 0), int(duration[2]), duration[3]
+        added.append({
+            "id": video["id"], "title": title,
+            "duration": f"{hours}:{minutes:02}:{seconds}" if hours else f"{minutes}:{seconds}",
+            "url": "https://www.youtube.com/watch?v=" + video["id"],
+            "description": brief(release["description"]), "spotify": release["url"]
+        })
+    return added + current, manual
+
+def merge_attention(current, releases):
+    """Keep reviewed entries; add new numbered episodes from the show's feed."""
+    number = lambda title: int(match[1]) if (match := re.match(r"(?:Attention Deficit Ep\. )?(\d+)\b", title)) else None
+    reviewed = {number(ep["title"]): ep for ep in current}
+    for item in releases:
+        n = number(item["title"])
+        if n is not None and n not in reviewed:
+            name = re.sub(r"^\d+:\s*", "", item["title"])
+            reviewed[n] = {"title": f"Attention Deficit Ep. {n} – {name}", "url": item["url"],
+                           "description": brief(item["description"]), "date": item["date"]}
+    return sorted(reviewed.values(), key=lambda ep: ep["date"], reverse=True)[:3]
+
+def merge_writing(current, fresh):
+    """Refresh Red Hat Developer articles without dropping posts from other sites."""
+    other = [a for a in current if urlparse(a["url"]).netloc != "developers.redhat.com"]
+    return sorted(other + fresh, key=lambda a: a["date"], reverse=True)[:4]
+
+def change_summary(before, after, manual):
+    """Describe a proposed update in plain words for the pull request."""
+    lines = []
+    for label, key in (("Alexa’s Input episode", "episodes"), ("Attention Deficit episode", "attention"), ("Article", "writing")):
+        old = {item["url"] for item in before[key]}
+        lines += [f"- New {label}: [{item['title']}]({item['url']})" for item in after[key] if item["url"] not in old]
+    lines += [f"- Needs adding by hand (no matching podcast release): {title}" for title in manual]
+    return "\n".join(lines or ["- Refreshed show details or links"]) + "\n"
 
 class ArticleLinks(HTMLParser):
     def __init__(self):
@@ -127,10 +208,12 @@ def refresh(site):
     # their last reviewed content and are explicitly reported as unverified.
     inputs = {
         "alexas_input": (feed, (links["alexas_rss"], "Alexa")),
-        "attention": (feed, (links["attention_rss"], "Attention Deficit")),
+        "attention": (feed, (ATTENTION_FEED if site == "podcast" else links["attention_rss"], "Attention Deficit")),
         "writing": (articles, (links["writing"],))
     }
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    if site == "podcast":
+        inputs["videos"] = (videos, (VIDEO_FEED,))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         futures = {key: pool.submit(fn, *args) for key, (fn, args) in inputs.items()}
         snapshots = {}
         failures = {}
@@ -166,23 +249,36 @@ def refresh(site):
     else:
         path = ROOT / "data/site.json"
         data = json.loads(path.read_text())
+        episodes_path = ROOT / "data/episodes.json"
+        episodes, manual = json.loads(episodes_path.read_text()), []
+        before = {"episodes": episodes, "attention": data["attention"]["episodes"], "writing": data["writing"]}
         data["bio"] = registry["podcasts"]["alexas_input"]["description"]
         data["host_bio"] = registry["person"]["bio"]
         data["description"] = registry["podcasts"]["alexas_input"]["short_description"]
         if snapshots.get("alexas_input"):
-            data["latest_published"] = snapshots["alexas_input"][0]
+            latest = snapshots["alexas_input"][0]
+            data["latest_published"] = {key: latest[key] for key in ("title", "url", "date")}
+            if snapshots.get("videos"):
+                episodes, manual = merge_episodes(episodes, snapshots["videos"], snapshots["alexas_input"])
         if snapshots.get("attention"):
-            data["attention"]["episodes"] = snapshots["attention"][:3]
+            data["attention"]["episodes"] = merge_attention(data["attention"]["episodes"], snapshots["attention"])
         if snapshots.get("writing"):
-            data["writing"] = snapshots["writing"]
+            data["writing"] = merge_writing(data["writing"], snapshots["writing"])
+        for title in manual:
+            print("::warning::Add this video by hand; it has no matching podcast release: " + title)
         for platform in data["platforms"]:
             keys = {"YouTube": "alexas_youtube", "Spotify": "alexas_spotify", "Apple Podcasts": "alexas_apple", "RSS": "alexas_rss", "Substack": "alexas_substack", "Instagram": "alexas_instagram", "TikTok": "alexas_tiktok", "X": "x"}
             if platform["name"] in keys:
                 platform["url"] = links[keys[platform["name"]]]
         write_json(ROOT / "data/presence.json", registry)
         write_json(path, data)
+        write_json(episodes_path, episodes)
+        after = {"episodes": episodes, "attention": data["attention"]["episodes"], "writing": data["writing"]}
+        (ROOT / "reports/summary.md").write_text(change_summary(before, after, manual))
     # No check timestamp in tracked output: unchanged publications make no commit.
-    write_json(ROOT / "data/published.json", snapshots)
+    # The podcast site already keeps its last good content in site.json.
+    if site == "personal":
+        write_json(ROOT / "data/published.json", snapshots)
 
 def check(site):
     registry = json.loads((ROOT / "data/presence.json").read_text())
