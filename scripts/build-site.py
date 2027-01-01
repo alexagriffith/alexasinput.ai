@@ -4,6 +4,7 @@ import argparse
 import html
 import hashlib
 import json
+import re
 from pathlib import Path
 from string import Template
 from urllib.parse import urlparse
@@ -16,6 +17,9 @@ esc = lambda value: html.escape(str(value), quote=True)
 def safe_url(value):
     assert urlparse(value).scheme == 'https', f'Expected HTTPS URL: {value}'
     return esc(value)
+
+def publication(url):
+    return {'developers.redhat.com': 'Red Hat Developer', 'www.redhat.com': 'Red Hat Blog'}[urlparse(url).netloc]
 
 def episode_card(ep, featured=False):
     video_id = ep['id']
@@ -59,12 +63,12 @@ def build():
             for i, ep in enumerate(EPISODES)]}
     ]}
     attention = '\n'.join(f'''<article class="text-card"><time datetime="{esc(ep['date'])}">{esc(ep['date'])}</time><h3><a href="{safe_url(ep['url'])}">{esc(ep['title'])}</a></h3><p>{esc(ep['description'])}</p></article>''' for ep in SITE['attention']['episodes'])
-    writing = '\n'.join(f'''<article class="writing-item"><time datetime="{esc(a['date'])}">{esc(a['date'])}</time><h3><a href="{safe_url(a['url'])}">{esc(a['title'])}</a></h3><span class="publication">Red Hat Developer</span></article>''' for a in SITE['writing'])
+    writing = '\n'.join(f'''<article class="writing-item"><time datetime="{esc(a['date'])}">{esc(a['date'])}</time><h3><a href="{safe_url(a['url'])}">{esc(a['title'])}</a></h3><span class="publication">{publication(a['url'])}</span></article>''' for a in SITE['writing'])
     platforms = '\n'.join(f'''<a class="platform-link" href="{safe_url(p['url'])}"><span>{esc(p['name'])}<span aria-hidden="true">↗</span></span><small>{esc(p['label'])}</small></a>''' for p in SITE['platforms'])
     # Keep the approved search snippet separate from the established long show bio.
     description = SITE.get('description') or SITE['bio'].split('. ')[0] + '.'
     latest = SITE.get('latest_published')
-    latest_published = (f'<p class="section-intro">Latest audio release: <a href="{safe_url(latest["url"])}">{esc(latest["title"])}</a> <time datetime="{esc(latest["date"])}">{esc(latest["date"])}</time>.</p>' if latest else '')
+    latest_published = (f'<p class="section-intro">Latest audio release: <a href="{safe_url(latest["url"])}">{esc(latest["title"])}</a> <time datetime="{esc(latest["date"])}">{esc(latest["date"])}</time>.</p>' if latest and latest['title'] != EPISODES[0]['title'] else '')
     rendered = Template((ROOT / 'templates/index.html').read_text()).substitute(
         name=esc(SITE['name']), description=esc(description), bio=esc(SITE['bio']),
         host_bio=esc(SITE['host_bio']), rss_url=safe_url(next(p['url'] for p in SITE['platforms'] if p['name'] == 'RSS')), latest_published=latest_published,
@@ -75,6 +79,13 @@ def build():
         attention_bio=esc(SITE['attention']['bio']), attention=attention, writing=writing, platforms=platforms)
     return '\n'.join(line.rstrip() for line in rendered.splitlines()) + '\n'
 
+def sitemap():
+    """Date the homepage by its newest content, so unchanged content stays unchanged."""
+    dates = [item['date'] for item in SITE['attention']['episodes'] + SITE['writing']]
+    if SITE.get('latest_published'):
+        dates.append(SITE['latest_published']['date'])
+    return re.sub(r'<lastmod>[^<]*</lastmod>', f'<lastmod>{max(dates)}</lastmod>', (ROOT / 'sitemap.xml').read_text(), count=1)
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true', help='Fail if the rendered homepage is stale')
@@ -82,7 +93,9 @@ if __name__ == '__main__':
     rendered = build()
     if args.check:
         assert (ROOT / 'index.html').read_text() == rendered, 'Run python3 scripts/build-site.py to update index.html'
+        assert (ROOT / 'sitemap.xml').read_text() == sitemap(), 'Run python3 scripts/build-site.py to update sitemap.xml'
         print('Homepage matches reviewed data.')
     else:
         (ROOT / 'index.html').write_text(rendered)
+        (ROOT / 'sitemap.xml').write_text(sitemap())
         print(f'Rendered {len(EPISODES)} episodes.')

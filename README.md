@@ -8,11 +8,11 @@ GitHub Pages publishes the repository root from `main`.
 
 - `data/site.json` holds the podcast bio, platform links, Attention Deficit episodes, and published writing. Source URLs and the verification date are recorded alongside the content.
 - The podcast bio is verbatim from the public YouTube and Spotify show descriptions, verified 2026-09-14. Update it from the established platform bio when it changes.
-- `data/episodes.json` contains 12 recent full-length uploads in YouTube Videos-tab order, with verified titles and durations. The full archive remains linked on YouTube. Yan’s published Substack link is retained. His previously saved Spotify episode URL returned 404 and the Spotify show page did not list Yan during this review; that broken episode link was removed. The verified Spotify show link remains in Listen & follow.
-- Attention Deficit titles, descriptions, and dates come from its public Substack feed. Writing titles and dates come from Alexa’s Red Hat Developer author page.
+- `data/episodes.json` contains recent full-length uploads in YouTube Videos-tab order, with verified titles and durations. The full archive remains linked on YouTube. Yan’s published Substack link is retained. His previously saved Spotify episode URL returned 404 and the Spotify show page did not list Yan during this review; that broken episode link was removed. The verified Spotify show link remains in Listen & follow.
+- Attention Deficit titles, descriptions, and dates come from its public Substack feed. Writing titles and dates come from Alexa’s Red Hat Developer author page; posts on redhat.com are added by hand.
 - `assets/alexas-input-logo.png` is the existing podcast artwork, used for social previews.
 
-The reviewed video gallery remains curated. Public website checks run daily, read published feeds and prepare a proposed refresh for the latest podcast release, Attention Deficit releases and Red Hat writing. The workflow has read-only repository permissions: review its proposed-update.patch before applying it. It cannot commit or deploy. The older sync workflow and unpublished redesign branch are not deployed here; do not replace this page with their stale episode data.
+Public website checks run daily, read published feeds and open one pull request with new full-length episodes, Attention Deficit episodes and Red Hat Developer articles. Nothing publishes until that pull request is merged. Existing descriptions and links are kept. The older sync workflow and unpublished redesign branch are not deployed here; do not replace this page with their stale episode data.
 
 ## Build and check
 
@@ -22,6 +22,7 @@ Edit `templates/index.html` for structure, the JSON files for content, and `styl
 python3 scripts/build-site.py
 python3 scripts/build-site.py --check
 python3 scripts/check-site.py
+python3 tests/test_maintain_presence.py
 node --check site.js
 git diff --check
 python3 -m http.server 8765

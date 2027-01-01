@@ -14,11 +14,14 @@ jobs:
   review:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.proposal.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
       - name: Validate maintenance script and checked-in metadata
         run: |
           python3 -m py_compile scripts/maintain-presence.py
+          python3 tests/test_maintain_presence.py
           python3 scripts/maintain-presence.py --site podcast
           python3 scripts/build-site.py --check
           python3 scripts/check-site.py
@@ -30,12 +33,15 @@ jobs:
           python3 scripts/build-site.py
           python3 scripts/build-site.py --check
           python3 scripts/check-site.py
-      - name: Save a proposed update for review
-        if: always()
+      - name: Save the validated update
+        id: proposal
         run: |
-          mkdir -p reports
-          git diff -- index.html data sitemap.xml > reports/proposed-update.patch
-          python3 -c 'import pathlib; p=pathlib.Path("reports/proposed-update.patch"); print("Proposed changes:", p.stat().st_size, "bytes")'
+          git add -A -- index.html data sitemap.xml
+          git diff --cached --binary > reports/proposed-update.patch
+          if [ -s reports/proposed-update.patch ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            cat reports/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Check public destinations
         if: always()
         run: python3 scripts/maintain-presence.py --site podcast --audit-links
@@ -44,3 +50,25 @@ jobs:
         with:
           name: public-website-review
           path: reports/
+
+  # Only this job can write, and only to its own branch. Merging stays manual.
+  propose:
+    needs: review
+    if: ${{ !cancelled() && needs.review.outputs.changed == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: automation/content-refresh
+      BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-website-review
+          path: reports/
+      - name: Open or update the pull request
+        run: bash scripts/propose-update.sh

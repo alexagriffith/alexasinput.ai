@@ -12,7 +12,8 @@
       "name": "Alexa’s Input (AI)",
       "host": "Alexa Griffith",
       "description": "Alexa’s Input is a podcast about how technology actually moves forward. Hosted by Alexa Griffith, it features conversations with engineers, founders, CEOs, and leaders shaping today’s tech landscape. Each episode digs into the decisions behind the systems — what’s being built, what’s being questioned, and why it matters now.",
-      "short_description": "Alexa Griffith interviews engineers and founders about AI infrastructure, open source, and the decisions behind the technology we use."
+      "short_description": "Alexa Griffith interviews engineers and founders about AI infrastructure, open source, and the decisions behind the technology we use.",
+      "email": "alexa@alexasinputai.com"
     },
     "attention": {
       "name": "Attention Deficit",
@@ -20,11 +21,16 @@
         "Alexa Griffith",
         "Taylor Dolezal"
       ],
-      "description": "Attention Deficit is an AI podcast hosted by Alexa Griffith and Taylor Dolezal, covering agents, infrastructure, and what happens between the demo and production."
+      "description": "Attention Deficit is an AI podcast hosted by Alexa Griffith and Taylor Dolezal, covering agents, infrastructure, and what happens between the demo and production.",
+      "email": "alexagriffith@attentiondeficit.ai"
     }
   },
   "links": {
     "home": "https://alexagriffith.com/",
+    "curiosity_log": "https://curiositylog.substack.com/",
+    "bitches_bots_substack": "https://bitchesandbots.substack.com/",
+    "bitches_bots": "https://www.bitchesandbots.com/",
+    "bitches_bots_instagram": "https://www.instagram.com/bitchesandbots/",
     "hub": "https://alexagriffith.com/links/",
     "kubecon": "https://alexagriffith.com/kubecon/",
     "alexas_input": "https://alexasinputai.com/",
@@ -46,7 +52,12 @@
     "writing": "https://developers.redhat.com/author/alexa-griffith",
     "medium": "https://medium.com/@alexagriffith",
     "blog": "https://blog.alexagriffith.com/",
-    "linktree": "https://linktr.ee/alexagriffith"
+    "linktree": "https://linktr.ee/alexagriffith",
+    "pickle": "https://www.shoponpickle.com/closet/alexagriffith",
+    "personal_tiktok": "https://www.tiktok.com/@alexainthecity_",
+    "attention_spotify": "https://open.spotify.com/show/033WsQs4vcqPxLJy1e00K4",
+    "talks": "https://alexagriffith.com/#talks",
+    "personal_instagram": "https://www.instagram.com/alexagriffith/"
   },
   "roles": [
     {
